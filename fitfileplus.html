@@ -894,6 +894,13 @@ header a.btn { text-decoration: none; }
 .wscroll { overflow-y: auto; }
 .maplogo { display: block; line-height: 0; } .maplogo img { display: block; filter: drop-shadow(0 0 2px #fff); }
 .map3d { position: relative; } .map3d-logo { position: absolute; left: 8px; bottom: 8px; z-index: 2; }
+/* one panel enlarged over the page (below the top bar) */
+.card.full { position: fixed; left: 0; right: 0; bottom: 0; top: var(--hdrH, 62px); z-index: 1500; border-radius: 0; overflow-y: auto; overflow-x: hidden; margin: 0; }
+.card.full .grip, .card.full > .vgrip, .card.full .fold, .card.full .wclose, .card.collapsed .fullbtn { display: none; }
+.card.full .fullbtn { color: var(--hl); }
+.fullbtn { display: inline-flex; align-items: center; }
+.hd.maptools { padding-right: 62px; } .hd.maptools .fullbtn { position: absolute; right: 34px; top: 9px; }
+.card.full .hd.maptools .fullbtn { right: 8px; }
 </style>
 </head>
 <body>
@@ -2968,8 +2975,50 @@ var uPlot=function(){"use strict";const e="u-off",l="u-label",t="width",n="heigh
   const saveOrder = () => store.set('order', cols.map((c) => Array.from(c.children).map((x) => x.id)));
   let dragCard = null;
 
+  // ----- full screen for one panel (button in its header, Esc leaves) -----
+  // The panel is laid over the page below the top bar, and its main part (chart, map, plot) is stretched to fill it.
+  // Sizes are only changed for the duration: nothing is saved.
+  let fullCard = null, fullPrev = null;
+  const FULL_ICON = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg>';
+  const fullSizer = (card) => {
+    if (card.id === 'chartCard') return [() => S.chartH, (h) => { S.chartH = h; resize(); }];
+    if (card.id === 'mapCard') return [() => $('map').clientHeight, (h) => { $('map').style.height = h + 'px'; if (map) map.invalidateSize(); }];
+    const w = WLIVE[card.id]; return w && w.inst && w.inst.height ? w.inst.height : null;
+  };
+  function fitFull() {
+    if (!fullCard) return; const sz = fullSizer(fullCard); if (!sz) return;
+    const kids = Array.from(fullCard.children).filter((c) => c.offsetParent !== null && getComputedStyle(c).position !== 'absolute'); if (!kids.length) return;
+    const r = fullCard.getBoundingClientRect(), pad = parseFloat(getComputedStyle(fullCard).paddingBottom) || 0;
+    const free = r.bottom - pad - kids[kids.length - 1].getBoundingClientRect().bottom + fullCard.scrollTop * 0;
+    if (Math.abs(free) > 2) sz[1](Math.round(Math.max(160, sz[0]() + free)));
+  }
+  function setFull(card) {
+    if (fullCard) { // leave
+      const c = fullCard, sz = fullSizer(c); fullCard = null; c.classList.remove('full'); document.body.classList.remove('hasfull');
+      if (sz && fullPrev != null) sz[1](fullPrev);
+      if (c.id === 'mapCard') $('map').style.height = fullPrev.css; // back to the stylesheet / saved height
+      fullPrev = null; setTimeout(() => { resize(); if (map) { map.invalidateSize(); if (c.id === 'mapCard') fitMap(); } }, 30);
+      if (c === card || !card) return;
+    }
+    if (!card || card.classList.contains('collapsed')) return;
+    const sz = fullSizer(card);
+    fullPrev = sz ? sz[0]() : null; if (card.id === 'mapCard') { fullPrev = new Number(fullPrev); fullPrev.css = $('map').style.height; }
+    document.documentElement.style.setProperty('--hdrH', document.querySelector('header').offsetHeight + 'px');
+    fullCard = card; card.classList.add('full'); document.body.classList.add('hasfull'); card.scrollTop = 0;
+    const w = WLIVE[card.id]; if (w && w.dirty) widgetRun(w, 'load');
+    fitFull(); setTimeout(fitFull, 80); setTimeout(fitFull, 300); // again once the content has re-laid itself out at the new width
+    if (card.id === 'mapCard') setTimeout(() => { if (map && fullCard === card) fitMap(); }, 350);
+  }
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && fullCard) setFull(null); });
+  window.addEventListener('resize', () => { if (fullCard) { document.documentElement.style.setProperty('--hdrH', document.querySelector('header').offsetHeight + 'px'); fitFull(); } });
+
   function initCard(card) {
     const btn = card.querySelector('.fold');
+    if (btn && !card.querySelector('.fullbtn')) {
+      const fb = document.createElement('button'); fb.className = 'iconbtn fullbtn'; fb.title = 'Full screen: enlarge this panel over the page (click again or press Esc to return)'; fb.setAttribute('aria-label', 'Full screen'); fb.innerHTML = FULL_ICON;
+      fb.onclick = () => setFull(card);
+      btn.parentNode.insertBefore(fb, card.querySelector('.wclose') || btn);
+    }
     if (btn) {
       const set = (v) => { card.classList.toggle('collapsed', v); btn.textContent = v ? '▸' : '▾'; };
       set(!!folded[card.id]);
@@ -3074,6 +3123,7 @@ var uPlot=function(){"use strict";const e="u-off",l="u-label",t="width",n="heigh
     WLIVE[rec.id].card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
   function removeWidget(id) {
+    if (fullCard && fullCard.id === id) setFull(null);
     const w = WLIVE[id];
     if (w) { try { if (w.inst && w.inst.destroy) w.inst.destroy(); } catch (e) { /* ignore */ } w.card.remove(); delete WLIVE[id]; }
     WST.cards = WST.cards.filter((c) => c.id !== id); delete folded[id]; store.set('folded', folded);
@@ -3109,6 +3159,7 @@ var uPlot=function(){"use strict";const e="u-off",l="u-label",t="width",n="heigh
     $('setMenu').hidden = true;
   };
   $('resetLayout').onclick = () => {
+    if (fullCard) setFull(null);
     ['rw', 'mapH', 'chartH', 'order', 'folded', 'widgets'].forEach((k) => store.del(k));
     for (const k in folded) delete folded[k];
     Object.keys(WLIVE).forEach((id) => { const w = WLIVE[id]; try { if (w.inst && w.inst.destroy) w.inst.destroy(); } catch (e) { /* ignore */ } w.card.remove(); delete WLIVE[id]; });

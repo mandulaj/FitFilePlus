@@ -205,3 +205,10 @@ header a.btn { text-decoration: none; }
 .wscroll { overflow-y: auto; }
 .maplogo { display: block; line-height: 0; } .maplogo img { display: block; filter: drop-shadow(0 0 2px #fff); }
 .map3d { position: relative; } .map3d-logo { position: absolute; left: 8px; bottom: 8px; z-index: 2; }
+/* one panel enlarged over the page (below the top bar) */
+.card.full { position: fixed; left: 0; right: 0; bottom: 0; top: var(--hdrH, 62px); z-index: 1500; border-radius: 0; overflow-y: auto; overflow-x: hidden; margin: 0; }
+.card.full .grip, .card.full > .vgrip, .card.full .fold, .card.full .wclose, .card.collapsed .fullbtn { display: none; }
+.card.full .fullbtn { color: var(--hl); }
+.fullbtn { display: inline-flex; align-items: center; }
+.hd.maptools { padding-right: 62px; } .hd.maptools .fullbtn { position: absolute; right: 34px; top: 9px; }
+.card.full .hd.maptools .fullbtn { right: 8px; }
